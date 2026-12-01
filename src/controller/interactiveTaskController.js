@@ -613,16 +613,28 @@ const getStudentTasks = asyncHandler(async (req, res) => {
   }
 
   // Branch & batch access condition:
-  // Visible if task has no assigned department (all branches) OR matches student.segment OR matches assigned_batches
+  // Only visible if explicitly assigned to the student's batch (assigned_batches)
+  // or (when assigned_batches is empty) assigned_department matches student.segment.
+  // Unassigned tasks (no assigned_batches and no assigned_department) are NOT visible to students.
   filter.$or = [
+    {
+      assigned_batches: {
+        $elemMatch: {
+          segment: student.segment,
+          year: student.year,
+        },
+      },
+    },
     {
       $and: [
         {
           $or: [
-            { assigned_department: null },
-            { assigned_department: "" },
-            { assigned_department: student.segment },
+            { assigned_batches: { $exists: false } },
+            { assigned_batches: { $size: 0 } },
           ],
+        },
+        {
+          assigned_department: student.segment,
         },
         {
           $or: [
@@ -631,14 +643,6 @@ const getStudentTasks = asyncHandler(async (req, res) => {
           ],
         },
       ],
-    },
-    {
-      assigned_batches: {
-        $elemMatch: {
-          segment: student.segment,
-          year: student.year,
-        },
-      },
     },
   ];
 
