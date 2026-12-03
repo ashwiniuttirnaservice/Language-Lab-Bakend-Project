@@ -423,10 +423,19 @@ const getSubmissions = asyncHandler(async (req, res) => {
     }
   }
 
-  const submissions = await InteractiveSubmission.find({
+  const submissionQuery = {
     task_id: task._id,
     institute_id: req.institute._id,
-  })
+  };
+  const teacherScope = req.teacher ? buildTeacherStudentScope(req.teacher) : null;
+  if (teacherScope) {
+    const scopedStudentIds = await Student.find({
+      $and: [{ institute_id: req.institute._id }, teacherScope],
+    }).distinct("_id");
+    submissionQuery.student_id = { $in: scopedStudentIds };
+  }
+
+  const submissions = await InteractiveSubmission.find(submissionQuery)
     .populate("student_id", "full_name name roll_no enrollment_no segment year email")
     .sort({ createdAt: -1 })
     .lean();
