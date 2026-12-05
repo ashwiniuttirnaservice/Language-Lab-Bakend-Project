@@ -423,10 +423,19 @@ const getSubmissions = asyncHandler(async (req, res) => {
     }
   }
 
-  const submissions = await InteractiveSubmission.find({
+  const submissionQuery = {
     task_id: task._id,
     institute_id: req.institute._id,
-  })
+  };
+  const teacherScope = req.teacher ? buildTeacherStudentScope(req.teacher) : null;
+  if (teacherScope) {
+    const scopedStudentIds = await Student.find({
+      $and: [{ institute_id: req.institute._id }, teacherScope],
+    }).distinct("_id");
+    submissionQuery.student_id = { $in: scopedStudentIds };
+  }
+
+  const submissions = await InteractiveSubmission.find(submissionQuery)
     .populate("student_id", "full_name name roll_no enrollment_no segment year email")
     .sort({ createdAt: -1 })
     .lean();
@@ -613,16 +622,28 @@ const getStudentTasks = asyncHandler(async (req, res) => {
   }
 
   // Branch & batch access condition:
-  // Visible if task has no assigned department (all branches) OR matches student.segment OR matches assigned_batches
+  // Only visible if explicitly assigned to the student's batch (assigned_batches)
+  // or (when assigned_batches is empty) assigned_department matches student.segment.
+  // Unassigned tasks (no assigned_batches and no assigned_department) are NOT visible to students.
   filter.$or = [
+    {
+      assigned_batches: {
+        $elemMatch: {
+          segment: student.segment,
+          year: student.year,
+        },
+      },
+    },
     {
       $and: [
         {
           $or: [
-            { assigned_department: null },
-            { assigned_department: "" },
-            { assigned_department: student.segment },
+            { assigned_batches: { $exists: false } },
+            { assigned_batches: { $size: 0 } },
           ],
+        },
+        {
+          assigned_department: student.segment,
         },
         {
           $or: [
@@ -631,14 +652,6 @@ const getStudentTasks = asyncHandler(async (req, res) => {
           ],
         },
       ],
-    },
-    {
-      assigned_batches: {
-        $elemMatch: {
-          segment: student.segment,
-          year: student.year,
-        },
-      },
     },
   ];
 

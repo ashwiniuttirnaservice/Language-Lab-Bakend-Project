@@ -430,7 +430,16 @@ const getSubmissions = asyncHandler(async (req, res) => {
     }
   }
 
-  const submissions = await TaskSubmission.find({ task_id: task._id })
+  const submissionQuery = { task_id: task._id };
+  const teacherScope = req.teacher ? buildTeacherStudentScope(req.teacher) : null;
+  if (teacherScope) {
+    const scopedStudentIds = await Student.find({
+      $and: [{ institute_id: req.institute._id }, teacherScope],
+    }).distinct("_id");
+    submissionQuery.student_id = { $in: scopedStudentIds };
+  }
+
+  const submissions = await TaskSubmission.find(submissionQuery)
     .populate("student_id", "full_name enrollment_no roll_no segment year email")
     .sort({ createdAt: -1 })
     .lean();
@@ -826,9 +835,8 @@ const remove = asyncHandler(async (req, res) => {
 
 // ── Student Panel ────────────────────────────────────────────────────────
 // A student must satisfy the existing target rule (all-enrolled or
-// specifically selected) AND, if assigned_batches is non-empty, be in one
-// of those department/batch pairs too — see the field comment on the Task
-// model. Empty assigned_batches imposes no extra restriction.
+// specifically selected) AND, for target "all", must be explicitly assigned
+// via assigned_batches (unassigned tasks are hidden from students).
 function isAssignedToStudent(task, student) {
   const baseAssigned =
     task.target === "selected"
@@ -838,9 +846,21 @@ function isAssignedToStudent(task, student) {
         );
   if (!baseAssigned) return false;
 
-  if (!task.assigned_batches?.length) return true;
-  return task.assigned_batches.some(
-    (b) => b.segment === student.segment && b.year === student.year,
+  if (task.target === "selected") {
+    return (
+      !task.assigned_batches?.length ||
+      task.assigned_batches.some(
+        (b) => b.segment === student.segment && b.year === student.year,
+      )
+    );
+  }
+
+  return (
+    Array.isArray(task.assigned_batches) &&
+    task.assigned_batches.length > 0 &&
+    task.assigned_batches.some(
+      (b) => b.segment === student.segment && b.year === student.year,
+    )
   );
 }
 
@@ -865,15 +885,22 @@ const getMine = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  // The $or above already covers target "all"/"selected" — assigned_batches
-  // is an extra department/batch narrowing on top, same rule as
-  // isAssignedToStudent, applied here since it can't be expressed in the
-  // match stage without knowing the student's segment/year up front.
-  tasks = tasks.filter(
-    (t) =>
-      !t.assigned_batches?.length ||
-      t.assigned_batches.some((b) => b.segment === student.segment && b.year === student.year),
-  );
+  // The $or above already covers target "all"/"selected". For target "all",
+  // require an explicit matching entry in assigned_batches so unassigned
+  // tasks are not visible to students.
+  tasks = tasks.filter((t) => {
+    if (t.target === "selected") {
+      return (
+        !t.assigned_batches?.length ||
+        t.assigned_batches.some((b) => b.segment === student.segment && b.year === student.year)
+      );
+    }
+    return (
+      Array.isArray(t.assigned_batches) &&
+      t.assigned_batches.length > 0 &&
+      t.assigned_batches.some((b) => b.segment === student.segment && b.year === student.year)
+    );
+  });
 
   const submissions = await TaskSubmission.find({
     student_id: student._id,
