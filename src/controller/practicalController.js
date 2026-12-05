@@ -273,7 +273,8 @@ const assign = asyncHandler(async (req, res) => {
   });
   if (!practical) return sendError(res, 404, false, "Practical question not found.");
 
-  const rawList = Array.isArray(req.body.assignments)
+  const hasAssignmentsArray = Array.isArray(req.body.assignments);
+  const rawList = hasAssignmentsArray
     ? req.body.assignments
     : Array.isArray(req.body.batches)
     ? req.body.batches
@@ -281,7 +282,7 @@ const assign = asyncHandler(async (req, res) => {
     ? [{ segment: req.body.segment, year: req.body.year }]
     : [];
 
-  if (rawList.length === 0) {
+  if (!hasAssignmentsArray && rawList.length === 0) {
     return sendError(res, 400, false, "Please specify at least one department and batch to assign.");
   }
 
@@ -320,15 +321,34 @@ const assign = asyncHandler(async (req, res) => {
   }
 
   const newlyAssignedBatches = [];
-  for (const item of rawList) {
-    const segment = String(item.segment).trim();
-    const year = Number(item.year);
-    const alreadyAssigned = practical.assigned_batches.some(
-      (b) => b.segment === segment && b.year === year,
-    );
-    if (!alreadyAssigned) {
-      practical.assigned_batches.push({ segment, year });
-      newlyAssignedBatches.push({ segment, year });
+  if (hasAssignmentsArray) {
+    const previousBatches = practical.assigned_batches || [];
+    const nextBatches = [];
+    for (const item of rawList) {
+      const segment = String(item.segment).trim();
+      const year = Number(item.year);
+      if (!nextBatches.some((b) => b.segment === segment && b.year === year)) {
+        nextBatches.push({ segment, year });
+        const wasAlreadyAssigned = previousBatches.some(
+          (b) => b.segment === segment && b.year === year,
+        );
+        if (!wasAlreadyAssigned) {
+          newlyAssignedBatches.push({ segment, year });
+        }
+      }
+    }
+    practical.assigned_batches = nextBatches;
+  } else {
+    for (const item of rawList) {
+      const segment = String(item.segment).trim();
+      const year = Number(item.year);
+      const alreadyAssigned = practical.assigned_batches.some(
+        (b) => b.segment === segment && b.year === year,
+      );
+      if (!alreadyAssigned) {
+        practical.assigned_batches.push({ segment, year });
+        newlyAssignedBatches.push({ segment, year });
+      }
     }
   }
 

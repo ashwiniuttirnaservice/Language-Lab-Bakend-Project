@@ -305,8 +305,23 @@ const assignTask = asyncHandler(async (req, res) => {
     return sendError(res, 404, false, "Interactive task not found.");
   }
 
-  // Handle array of assignments (bulk / multi-batch)
-  if (Array.isArray(assignments) && assignments.length > 0) {
+  // Handle array of assignments (bulk / multi-batch, including empty array to unassign all)
+  if (Array.isArray(assignments)) {
+    if (assignments.length === 0) {
+      task.assigned_batches = [];
+      task.assigned_department = null;
+      task.assigned_batch = null;
+      await task.save();
+
+      return sendResponse(
+        res,
+        200,
+        true,
+        "Task unassigned from all batches.",
+        task,
+      );
+    }
+
     if (req.teacher) {
       const teacherBranches = (req.teacher.assigned_departments || []).map((b) =>
         b.toLowerCase().trim(),
@@ -582,7 +597,7 @@ const notifyUnsubmitted = asyncHandler(async (req, res) => {
     category: "audio",
     type: "Audio",
     priority: "Incomplete",
-    action_url: `/dashboard/topics?courseId=${task.course_id}&type=interactive`,
+    action_url: `/dashboard/topics?courseId=${task.course_id}&type=interactive_learning`,
     action_label: "Practice Speech",
     meta_data: { task_id: task._id },
   });
@@ -808,24 +823,47 @@ const submitSpeech = asyncHandler(async (req, res) => {
   // Enforce retry limit
   const attempts = Math.min(parseInt(attempts_count, 10) || 1, task.max_retries);
 
-  const submission = await InteractiveSubmission.findOneAndUpdate(
-    {
-      task_id: task._id,
-      student_id: student._id,
-    },
-    {
-      institute_id: student.institute_id,
-      accuracy_score: Number(accuracy_score),
-      wpm: Number(wpm) || 0,
-      duration_seconds: Number(duration_seconds) || 0,
-      attempts_count: attempts,
-      audio_url,
-      transcribed_text: transcribed_text || "",
-      word_analysis: Array.isArray(word_analysis) ? word_analysis : [],
-      status: "completed",
-    },
-    { upsert: true, new: true },
-  );
+  // If a previous submission exists, delete the old audio file and old submission record
+  const existingSubmission = await InteractiveSubmission.findOne({
+    task_id: task._id,
+    student_id: student._id,
+  });
+
+  if (existingSubmission) {
+    if (existingSubmission.audio_url && existingSubmission.audio_url !== audio_url) {
+      const oldFileName = path.basename(existingSubmission.audio_url);
+      const oldFilePath = path.join(
+        __dirname,
+        "..",
+        "..",
+        "uploads",
+        "interactive-learning",
+        oldFileName,
+      );
+      if (fs.existsSync(oldFilePath)) {
+        try {
+          fs.unlinkSync(oldFilePath);
+        } catch (unlinkErr) {
+          console.error("[SubmitSpeech] Failed to delete old audio:", unlinkErr.message);
+        }
+      }
+    }
+    await InteractiveSubmission.deleteOne({ _id: existingSubmission._id });
+  }
+
+  const submission = await InteractiveSubmission.create({
+    task_id: task._id,
+    student_id: student._id,
+    institute_id: student.institute_id,
+    accuracy_score: Number(accuracy_score),
+    wpm: Number(wpm) || 0,
+    duration_seconds: Number(duration_seconds) || 0,
+    attempts_count: attempts,
+    audio_url,
+    transcribed_text: transcribed_text || "",
+    word_analysis: Array.isArray(word_analysis) ? word_analysis : [],
+    status: "completed",
+  });
 
   return sendResponse(
     res,
