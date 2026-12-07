@@ -927,7 +927,10 @@ const getPublicList = asyncHandler(async (req, res) => {
     filter.institute_name = { $regex: req.query.search.trim(), $options: "i" };
   }
 
-  const institutes = await Institute.find(filter, "institute_name institute_code logo")
+  const institutes = await Institute.find(
+    filter,
+    "institute_name institute_code logo landing_page",
+  )
     .sort({ institute_name: 1 })
     .lean();
 
@@ -967,7 +970,7 @@ const getPublic = asyncHandler(async (req, res) => {
 
   const institute = await Institute.findOne(
     { _id: req.params.id, is_active: true },
-    "institute_name institute_code logo website address.state address.city address.nearbyLandmarks course_id",
+    "institute_name institute_code logo website landing_page address.state address.city address.nearbyLandmarks course_id",
   )
     .populate({
       path: "course_id",
@@ -1617,6 +1620,95 @@ const getActiveStudentsCount = asyncHandler(async (req, res) => {
   });
 });
 
+// GET /institute/me/landing-page
+// Reads landing page customization stored in the institute's local database.
+const getLandingPage = asyncHandler(async (req, res) => {
+  const institute = await Institute.findById(req.institute._id)
+    .select("institute_name logo landing_page")
+    .lean();
+
+  if (!institute) return sendError(res, 404, false, "Institute not found.");
+
+  return sendResponse(res, 200, true, "Landing page settings fetched.", {
+    institute_name: institute.institute_name,
+    logo: institute.logo || "",
+    landing_page: institute.landing_page || {},
+  });
+});
+
+// PUT /institute/me/landing-page
+// Updates landing page text & local-disk media (/media/landing/...) in local DB.
+const updateLandingPage = asyncHandler(async (req, res) => {
+  const institute = await Institute.findById(req.institute._id);
+  if (!institute) return sendError(res, 404, false, "Institute not found.");
+
+  const current = institute.landing_page?.toObject?.() ?? institute.landing_page ?? {};
+  const {
+    badge_text,
+    title,
+    description,
+    carousel_badge,
+    existing_carousel_images,
+    remove_logo,
+  } = req.body;
+
+  let nextLogoUrl = current.logo_url || "";
+  if (remove_logo === "true" || remove_logo === true) {
+    nextLogoUrl = "";
+  }
+  if (req.files?.landingLogo?.[0]) {
+    nextLogoUrl = `/media/landing/${req.files.landingLogo[0].filename}`;
+  }
+
+  let nextCarousel = Array.isArray(current.carousel_images)
+    ? [...current.carousel_images]
+    : [];
+  if (existing_carousel_images !== undefined) {
+    if (typeof existing_carousel_images === "string") {
+      try {
+        const parsed = JSON.parse(existing_carousel_images);
+        if (Array.isArray(parsed)) nextCarousel = parsed.filter(Boolean);
+      } catch {
+        /* keep current if invalid JSON */
+      }
+    } else if (Array.isArray(existing_carousel_images)) {
+      nextCarousel = existing_carousel_images.filter(Boolean);
+    }
+  }
+  if (req.files?.landingImages?.length) {
+    const uploadedPaths = req.files.landingImages.map(
+      (f) => `/media/landing/${f.filename}`,
+    );
+    nextCarousel = [...nextCarousel, ...uploadedPaths];
+  }
+
+  if (nextCarousel.length > 5) {
+    return sendError(
+      res,
+      400,
+      false,
+      "Maximum 5 showcase carousel images are allowed.",
+    );
+  }
+
+  institute.landing_page = {
+    badge_text: badge_text !== undefined ? String(badge_text).trim() : (current.badge_text || ""),
+    title: title !== undefined ? String(title).trim() : (current.title || ""),
+    description: description !== undefined ? String(description).trim() : (current.description || ""),
+    carousel_badge: carousel_badge !== undefined ? String(carousel_badge).trim() : (current.carousel_badge || ""),
+    logo_url: nextLogoUrl,
+    carousel_images: nextCarousel,
+  };
+
+  await institute.save();
+
+  return sendResponse(res, 200, true, "Landing page settings saved.", {
+    institute_name: institute.institute_name,
+    logo: institute.logo || "",
+    landing_page: institute.landing_page,
+  });
+});
+
 module.exports = {
   create,
   getAll,
@@ -1643,5 +1735,7 @@ module.exports = {
   getDashboard,
   getPublic,
   getPublicList,
+  getLandingPage,
+  updateLandingPage,
   getActiveStudentsCount,
 };

@@ -43,6 +43,9 @@ const getFolderPath = (fieldname) => {
       return "uploads/modules/audio";
     case "thumbnailFile":
       return "uploads/modules/thumbnails";
+    case "landingLogo":
+    case "landingImages":
+      return "uploads/landing";
     default:
       throw new Error(`Invalid file field: ${fieldname}`);
   }

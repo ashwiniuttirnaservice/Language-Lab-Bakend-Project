@@ -32,6 +32,8 @@ const {
   getDashboard,
   getPublic,
   getPublicList,
+  getLandingPage,
+  updateLandingPage,
   getActiveStudentsCount,
   verifyByCode,
   downloadCourseData,
@@ -180,6 +182,22 @@ router.get(
   protectInstitute,
   authorizeRoles("institute"),
   getByInstitute,
+);
+router.get(
+  "/me/landing-page",
+  protectInstitute,
+  authorizeRoles("institute"),
+  getLandingPage,
+);
+router.put(
+  "/me/landing-page",
+  protectInstitute,
+  authorizeRoles("institute"),
+  upload.fields([
+    { name: "landingLogo", maxCount: 1 },
+    { name: "landingImages", maxCount: 5 },
+  ]),
+  updateLandingPage,
 );
 router.put(
   "/me",

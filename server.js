@@ -94,6 +94,13 @@ const interactiveAudioDir = express.static(
 app.use("/media/interactive-learning", serveDownloadedMedia, interactiveAudioDir);
 app.use("/api/media/interactive-learning", serveDownloadedMedia, interactiveAudioDir);
 
+// Institute landing page assets (logo & carousel images) stored on local disk.
+const landingMediaDir = express.static(
+  path.join(__dirname, "uploads", "landing"),
+);
+app.use("/media/landing", serveDownloadedMedia, landingMediaDir);
+app.use("/api/media/landing", serveDownloadedMedia, landingMediaDir);
+
 app.use("/api", require("./src/index"));
 
 app.use(require("./src/middlewares/errorHandler"));
