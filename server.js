@@ -106,29 +106,30 @@ app.use("/api", require("./src/index"));
 app.use(require("./src/middlewares/errorHandler"));
 
 const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server running on   port ${PORT}`));
 
-const sslCertPath =
-  process.env.SSL_CERT_PATH || path.join(__dirname, "certs", "cert.pem");
-const sslKeyPath =
-  process.env.SSL_KEY_PATH || path.join(__dirname, "certs", "key.pem");
-
-if (
-  process.env.ENABLE_HTTPS === "true" &&
-  fs.existsSync(sslCertPath) &&
-  fs.existsSync(sslKeyPath)
-) {
-  const https = require("https");
-  https
-    .createServer(
-      {
-        key: fs.readFileSync(sslKeyPath),
-        cert: fs.readFileSync(sslCertPath),
-      },
-      app,
-    )
-    .listen(PORT, () =>
-      console.log(`HTTPS Server running on port ${PORT}`),
-    );
-} else {
-  app.listen(PORT, () => console.log(`Server running on   port ${PORT}`));
-}
+// const sslCertPath =
+//   process.env.SSL_CERT_PATH || path.join(__dirname, "certs", "cert.pem");
+// const sslKeyPath =
+//   process.env.SSL_KEY_PATH || path.join(__dirname, "certs", "key.pem");
+//
+// if (
+//   process.env.ENABLE_HTTPS === "true" &&
+//   fs.existsSync(sslCertPath) &&
+//   fs.existsSync(sslKeyPath)
+// ) {
+//   const https = require("https");
+//   https
+//     .createServer(
+//       {
+//         key: fs.readFileSync(sslKeyPath),
+//         cert: fs.readFileSync(sslCertPath),
+//       },
+//       app,
+//     )
+//     .listen(PORT, () =>
+//       console.log(`HTTPS Server running on port ${PORT}`),
+//     );
+// } else {
+//   app.listen(PORT, () => console.log(`Server running on   port ${PORT}`));
+// }
