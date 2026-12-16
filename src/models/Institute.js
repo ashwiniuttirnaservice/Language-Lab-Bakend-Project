@@ -85,6 +85,16 @@ const InstituteSchema = new Schema(
     // institute's data is reachable with it. select: false because it's
     // effectively a secret, same treatment as otp_code above.
     sync_api_key: { type: String, select: false, unique: true, sparse: true },
+
+    // ── Landing page customization (stored in local DB) ──
+    landing_page: {
+      badge_text: { type: String, trim: true, default: "" },
+      title: { type: String, trim: true, default: "" },
+      description: { type: String, trim: true, default: "" },
+      logo_url: { type: String, default: "" },
+      carousel_images: [{ type: String }],
+      carousel_badge: { type: String, trim: true, default: "" },
+    },
   },
   { timestamps: true },
 );
